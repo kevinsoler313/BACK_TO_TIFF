@@ -1,0 +1,7 @@
+# Entorno tiff_env (probado con: pikepdf 10.17.0, pillow 13.0.0, PySide6 6.12.0)
+pikepdf>=8.0
+pillow>=10.0
+
+# Interfaz de escritorio
+PySide6>=6.5
+psutil>=5.9

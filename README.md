@@ -1,0 +1,79 @@
+# PDF a TIFF
+
+Recupera la carpeta de TIFF de cada libro a partir del PDF que genera
+[PROCESAMIENTO_TM](https://github.com/kevinsoler313/PROCESAMIENTO_TM), lo más
+parecida posible a los TIFF escaneados originales.
+
+```
+<carpeta PDF>/AR10585.pdf   →   <carpeta TIFF>/AR10585/AR10585_0001.tif
+                                                       AR10585_0002.tif …
+```
+
+## Cómo consigue la mayor calidad
+
+- **No imprime la página.** El programa saca la imagen escaneada tal como
+  está guardada dentro del PDF y la decodifica una sola vez. No hay
+  re-muestreo ni una segunda compresión.
+- **Páginas guardadas sin pérdida.** Tesseract guarda así las páginas en gris
+  y las de 1 bit, que son las de texto. Esas salen **idénticas píxel a píxel**
+  al TIFF original.
+- **Páginas guardadas en JPEG.** Tesseract usa JPEG para las páginas a color o
+  con aspecto de fotografía. El TIFF conserva exactamente lo que quedó en el
+  PDF. Lo que el JPEG perdió no se puede recuperar.
+  - En la prueba, una página a color quedó a 34 dB del original.
+  - "Imprimir" esa misma página con pdftoppm la deja en 26 dB, y además con la
+    marca de agua.
+- **Sin marca de agua ni capa de OCR.** Son capas aparte del PDF, así que no
+  pasan al TIFF.
+- **Páginas reducidas en el PDF.** PROCESAMIENTO_TM reduce las imágenes de más
+  de 300 MB. Esas páginas se agrandan al tamaño original de la página a
+  300 DPI, con Lanczos. El registro lo avisa ("agrandada"), porque el detalle
+  perdido no vuelve.
+- **Páginas sin imagen escaneada.** Se renderizan a 300 DPI con pdftoppm y el
+  registro lo avisa ("renderizada").
+- **Formato del TIFF.**
+  - Sin pérdida: LZW por defecto; también Deflate o sin compresión.
+  - G4 para las páginas de 1 bit.
+  - Mismo modo de color que la imagen del PDF, 300 DPI y perfil ICC si lo había.
+
+## Instalación (Ubuntu)
+
+```bash
+cd ~/Documentos
+git clone https://github.com/kevinsoler313/PDF_A_TIFF.git
+cd PDF_A_TIFF && bash instalar.sh
+```
+
+Queda "PDF a TIFF" en el menú y en el escritorio. Para actualizar, usa
+**Buscar actualización**, al pie de la ventana.
+
+## Uso
+
+1. **Carpetas.** Elige la carpeta de PDF y la carpeta donde se crean los TIFF.
+   Deben ser distintas.
+2. **Libros.** Marca los libros que quieres convertir. Al abrir quedan marcados
+   los pendientes.
+3. **Convertir.** Se ve el avance por páginas y los avisos de cada libro.
+   - **Detener** termina las páginas en curso y para.
+   - Lo convertido queda en `<libro>.en_proceso` y la próxima vez sigue donde
+     iba.
+4. **Resultado.**
+   - La carpeta `<libro>` aparece solo cuando el libro está completo y
+     verificado, es decir, cuando tiene un TIFF por cada página del PDF.
+   - Los libros que ya tienen carpeta se omiten, salvo que marques **Rehacer
+     los ya convertidos**.
+   - Cada libro queda anotado en `<carpeta TIFF>/registro_pdf_a_tiff.csv`, con
+     las páginas, cuántas se agrandaron o renderizaron, el tiempo y el estado.
+
+### Por línea de comandos
+
+```bash
+tiff_env/bin/python pdf_a_tiff.py --entrada <carpeta PDF> --salida <carpeta TIFF> \
+    [--libro AR10585 ...] [--procesos 4] [--compresion lzw|deflate|ninguna] [--rehacer]
+```
+
+## Espacio en disco
+
+Un TIFF sin pérdida ocupa mucho más que el PDF. Por ejemplo, una página de
+2480×3508 a color pesa entre 10 y 25 MB en LZW. Revisa el espacio libre antes
+de convertir libros grandes.
