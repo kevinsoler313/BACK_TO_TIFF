@@ -2,7 +2,7 @@
 # =============================================================================
 # PROYECTO: Digitalización Libros Patrimoniales - Colombia
 # SCRIPT:   pdf_a_tiff.py  ─  PDF → carpeta de TIFF, lo más cerca posible al escaneo
-# DESC:     Por cada PDF (un libro) crea <salida>/<libro>/<libro>_0001.tif, …
+# DESC:     Por cada PDF (un libro) crea <salida>/<libro>/Hoja 0 Recto.tif, Hoja 1 Recto.tif, Hoja 1 Verso.tif, …
 #
 #           Cómo se consigue la mayor calidad:
 #             · No se "imprime" la página: se saca la imagen escaneada tal como
@@ -72,12 +72,12 @@ def emitir(*campos):
     print("|".join(str(c).replace("|", "/").replace("\n", " ") for c in campos), flush=True)
 
 
-def digitos(total):
-    return max(4, len(str(total)))
-
-
-def nombre_tiff(libro, indice, total):
-    return f"{libro}_{indice + 1:0{digitos(total)}d}.tif"
+def nombre_tiff(indice):
+    """Como los nombra el escáner: Hoja 0 Recto, Hoja 1 Recto, Hoja 1 Verso, Hoja 2 Recto…"""
+    if indice == 0:
+        return "Hoja 0 Recto.tif"
+    pagina = indice + 1
+    return f"Hoja {pagina // 2} {'Recto' if pagina % 2 == 0 else 'Verso'}.tif"
 
 
 # ── Extracción de una página (corre en los procesos de trabajo) ──────────────
@@ -238,7 +238,7 @@ def convertir_libro(ruta_pdf, salida, pool, dpi, compresion, rehacer, propiedade
     for f in parcial.glob("*.tmp"):
         f.unlink()
 
-    nombres = [nombre_tiff(libro, i, total) for i in range(total)]
+    nombres = [nombre_tiff(i) for i in range(total)]
     pendientes = [i for i in range(total) if not (parcial / nombres[i]).exists()]
     hechas = total - len(pendientes)
     if hechas:

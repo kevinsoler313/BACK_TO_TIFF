@@ -5,8 +5,10 @@ Recupera la carpeta de TIFF de cada libro a partir del PDF que genera
 parecida posible a los TIFF escaneados originales.
 
 ```
-<carpeta PDF>/AR10585.pdf   →   <carpeta TIFF>/AR10585/AR10585_0001.tif
-                                                       AR10585_0002.tif …
+<carpeta PDF>/AR10585.pdf   →   <carpeta TIFF>/AR10585/Hoja 0 Recto.tif
+                                                      Hoja 1 Recto.tif
+                                                      Hoja 1 Verso.tif
+                                                      Hoja 2 Recto.tif …
 ```
 
 ## Cómo consigue la mayor calidad
@@ -57,15 +59,19 @@ cd BACK_TO_TIFF && bash instalar.sh
 ```
 
 Queda "PDF a TIFF" en el menú y en el escritorio. Para actualizar, usa
-**Buscar actualización**, al pie de la ventana.
+**Configuración › Buscar actualización**.
 
 ## Uso
 
-1. **Carpetas.** Elige la carpeta de PDF y la carpeta donde se crean los TIFF.
-   Deben ser distintas.
-2. **Libros.** Marca los libros que quieres convertir. Al abrir quedan marcados
-   los pendientes.
-3. **Convertir.** Se ve el avance por páginas y los avisos de cada libro.
+La interfaz tiene el mismo diseño que la de Procesamiento: barra lateral,
+tarjetas por paso y modo claro u oscuro.
+
+1. **Carpetas.** En **Configuración**, elige la carpeta de PDF y la carpeta
+   donde se crean los TIFF. Deben ser distintas.
+2. **Libros.** En **Convertir › Paso 1**, marca los libros que quieres
+   convertir. Al abrir quedan marcados los pendientes.
+3. **Convertir.** El **Paso 2** muestra el avance por páginas, el uso del
+   equipo y el log. El **Paso 3** muestra el resultado de cada libro.
    - **Detener** termina las páginas en curso y para.
    - Lo convertido queda en `<libro>.en_proceso` y la próxima vez sigue donde
      iba.
