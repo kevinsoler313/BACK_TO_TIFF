@@ -40,8 +40,8 @@ parecida posible a los TIFF escaneados originales.
 
 ```bash
 cd ~/Documentos
-git clone https://github.com/kevinsoler313/PDF_A_TIFF.git
-cd PDF_A_TIFF && bash instalar.sh
+git clone https://github.com/kevinsoler313/BACK_TO_TIFF.git
+cd BACK_TO_TIFF && bash instalar.sh
 ```
 
 Queda "PDF a TIFF" en el menú y en el escritorio. Para actualizar, usa
