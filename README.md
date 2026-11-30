@@ -31,10 +31,22 @@ parecida posible a los TIFF escaneados originales.
   perdido no vuelve.
 - **Páginas sin imagen escaneada.** Se renderizan a 300 DPI con pdftoppm y el
   registro lo avisa ("renderizada").
-- **Formato del TIFF.**
-  - Sin pérdida: LZW por defecto; también Deflate o sin compresión.
-  - G4 para las páginas de 1 bit.
+- **Formato del TIFF.** Igual a los del escáner:
+  - Compresión: ninguna. Filas por tira: 64.
   - Mismo modo de color que la imagen del PDF, 300 DPI y perfil ICC si lo había.
+
+## Propiedades del TIFF
+
+| Propiedad (Windows) | Valor |
+|---|---|
+| Marca | Image Access |
+| Modelo | El del PDF: su Creador, o "Equipo:" en las palabras clave. Si el PDF no lo dice, Bookeye 5 V2 Archive |
+| Software | Batch Scan Wizard 6.02.43 |
+| Equipo | DESKTOP-9IVINK9 |
+
+El modelo sale del PDF para que cada libro diga el mismo escáner que su PDF.
+La marca, el software y el equipo no están en el PDF, así que son fijos. Se
+cambian en la interfaz, en **Propiedades del TIFF**.
 
 ## Instalación (Ubuntu)
 
@@ -69,11 +81,12 @@ Queda "PDF a TIFF" en el menú y en el escritorio. Para actualizar, usa
 
 ```bash
 tiff_env/bin/python pdf_a_tiff.py --entrada <carpeta PDF> --salida <carpeta TIFF> \
-    [--libro AR10585 ...] [--procesos 4] [--compresion lzw|deflate|ninguna] [--rehacer]
+    [--libro AR10585 ...] [--procesos 4] [--rehacer] \
+    [--marca …] [--modelo …] [--software …] [--equipo …]
 ```
 
 ## Espacio en disco
 
-Un TIFF sin pérdida ocupa mucho más que el PDF. Por ejemplo, una página de
-2480×3508 a color pesa entre 10 y 25 MB en LZW. Revisa el espacio libre antes
-de convertir libros grandes.
+Un TIFF sin compresión ocupa mucho más que el PDF. Por ejemplo, una página de
+2480×3508 pesa 26 MB a color y 8.7 MB en gris. Revisa el espacio libre antes de
+convertir libros grandes.

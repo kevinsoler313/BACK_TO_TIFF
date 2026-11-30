@@ -10,8 +10,12 @@
 #               una sola vez. Así no hay ni re-muestreo ni una segunda compresión.
 #               Las páginas que el programa de OCR guardó sin pérdida (gris, texto)
 #               salen idénticas píxel a píxel al TIFF original.
-#             · El TIFF se guarda sin pérdida (LZW por defecto; G4 si es de 1 bit)
-#               con el mismo modo de color y el DPI objetivo (300).
+#             · El TIFF se guarda sin compresión (como los del escáner), en tiras
+#               de 64 filas, con el mismo modo de color y el DPI objetivo (300).
+#             · Propiedades del TIFF como las del escáner: Marca, Modelo, Software
+#               y Equipo. El Modelo sale del PDF (Creador, o "Equipo:" en las
+#               palabras clave), así queda igual al de su PDF; los demás son fijos
+#               (--marca, --software, --equipo) porque el PDF no los guarda.
 #             · La marca de agua y el texto OCR son capas aparte: no salen.
 #             · Si la imagen del PDF es más pequeña que la página a 300 DPI (el
 #               programa de OCR reduce las imágenes de más de 300 MB), se agranda
@@ -31,8 +35,8 @@
 #             OMITIDO|libro|motivo
 #             ERROR|libro|motivo
 # USO:      python3 pdf_a_tiff.py --entrada <carpeta o PDF> --salida <carpeta>
-#                  [--libro NOMBRE ...] [--procesos N] [--compresion lzw|ninguna|deflate]
-#                  [--dpi 300] [--rehacer]
+#                  [--libro NOMBRE ...] [--procesos N] [--compresion ninguna|lzw|deflate]
+#                  [--dpi 300] [--rehacer] [--marca …] [--modelo …] [--software …] [--equipo …]
 # =============================================================================
 
 import argparse
@@ -55,6 +59,10 @@ from pikepdf import PdfImage
 Image.MAX_IMAGE_PIXELS = None
 
 COMPRESIONES = {"lzw": "tiff_lzw", "deflate": "tiff_adobe_deflate", "ninguna": None}
+FILAS_POR_TIRA = 64
+ETIQUETAS = {"marca": 271, "modelo": 272, "software": 305, "equipo": 316}
+PREDETERMINADAS = {"marca": "Image Access", "modelo": "Bookeye 5 V2 Archive",
+                   "software": "Batch Scan Wizard 6.02.43", "equipo": "DESKTOP-9IVINK9"}
 TOLERANCIA = 0.01          # hasta 1 % de diferencia con el tamaño esperado: no se re-muestrea
 REGISTRO = "registro_pdf_a_tiff.csv"
 SUFIJO_PARCIAL = ".en_proceso"
@@ -118,7 +126,7 @@ def _renderizar(ruta_pdf, indice, dpi):
         return Image.open(f"{base}.png").copy()
 
 
-def convertir_pagina(ruta_pdf, indice, destino, dpi, compresion):
+def convertir_pagina(ruta_pdf, indice, destino, dpi, compresion, propiedades):
     """Escribe una página como TIFF. Devuelve (indice, 'normal'|'agrandada'|'renderizada', detalle)."""
     pdf = _abrir(ruta_pdf)
     pagina = pdf.pages[indice]
@@ -158,11 +166,15 @@ def convertir_pagina(ruta_pdf, indice, destino, dpi, compresion):
 
     if img.mode not in ("1", "L", "RGB", "P", "CMYK", "LA", "RGBA", "I;16"):
         img = img.convert("RGB")
+    info = {ETIQUETAS[k]: v for k, v in propiedades.items() if v}
     opciones = {"dpi": (dpi, dpi)}
-    if img.mode == "1":
-        opciones["compression"] = "group4"
-    elif COMPRESIONES[compresion]:
-        opciones["compression"] = COMPRESIONES[compresion]
+    if COMPRESIONES[compresion]:
+        opciones["compression"] = "group4" if img.mode == "1" else COMPRESIONES[compresion]
+    else:
+        info[278] = FILAS_POR_TIRA
+        bits = {"1": 1, "I;16": 16}.get(img.mode, 8) * len(img.getbands())
+        opciones["strip_size"] = (img.width * bits + 7) // 8 * FILAS_POR_TIRA
+    opciones["tiffinfo"] = info
     if img.info.get("icc_profile"):
         opciones["icc_profile"] = img.info["icc_profile"]
 
@@ -192,7 +204,7 @@ def _registrar(salida, libro, pdf, paginas, agrandadas, renderizadas, segundos, 
                     agrandadas, renderizadas, f"{segundos:.0f}", estado])
 
 
-def convertir_libro(ruta_pdf, salida, pool, dpi, compresion, rehacer):
+def convertir_libro(ruta_pdf, salida, pool, dpi, compresion, rehacer, propiedades):
     libro = ruta_pdf.stem
     final = salida / libro
     parcial = salida / (libro + SUFIJO_PARCIAL)
@@ -201,11 +213,17 @@ def convertir_libro(ruta_pdf, salida, pool, dpi, compresion, rehacer):
     try:
         with pikepdf.open(ruta_pdf) as pdf:
             total = len(pdf.pages)
+            modelo = modelo_del_pdf(pdf)
     except Exception as e:
         emitir("ERROR", libro, f"no se pudo abrir el PDF: {e}")
         _registrar(salida, libro, ruta_pdf, 0, 0, 0, 0, f"ERROR: {e}")
         return False
     emitir("LIBRO", libro, total)
+    propiedades = dict(propiedades)
+    if modelo:
+        propiedades["modelo"] = modelo
+    else:
+        print(f"[{libro}] El PDF no dice el escáner; Modelo = {propiedades['modelo']}", flush=True)
 
     if final.exists():
         if not rehacer:
@@ -228,7 +246,8 @@ def convertir_libro(ruta_pdf, salida, pool, dpi, compresion, rehacer):
     emitir("PROGRESO", libro, hechas, total)
 
     agrandadas = renderizadas = 0
-    futuros = {pool.submit(convertir_pagina, str(ruta_pdf), i, parcial / nombres[i], dpi, compresion): i
+    futuros = {pool.submit(convertir_pagina, str(ruta_pdf), i, parcial / nombres[i], dpi, compresion,
+                           propiedades): i
                for i in pendientes}
     error = None
     try:
@@ -273,6 +292,31 @@ def convertir_libro(ruta_pdf, salida, pool, dpi, compresion, rehacer):
     return True
 
 
+def modelo_del_pdf(pdf):
+    """El escáner que dice el PDF: Creador, o "Equipo: …" de las palabras clave."""
+    valores, palabras = [], ""
+    try:
+        valores.append(str(pdf.docinfo.get("/Creator", "")))
+        palabras = str(pdf.docinfo.get("/Keywords", ""))
+    except Exception:
+        pass
+    try:
+        with pdf.open_metadata() as xmp:
+            valores.append(str(xmp.get("xmp:CreatorTool", "")))
+            palabras = palabras or str(xmp.get("pdf:Keywords", ""))
+    except Exception:
+        pass
+    for v in valores:
+        v = v.strip()
+        if v and not any(x in v.lower() for x in ("tesseract", "ocrmypdf", "pypdf", "reportlab", "ghostscript")):
+            return v
+    for parte in palabras.split(","):
+        clave, _, valor = parte.partition(":")
+        if clave.strip().lower() == "equipo" and valor.strip():
+            return valor.strip()
+    return ""
+
+
 def listar_pdfs(entrada):
     entrada = Path(entrada)
     if entrada.is_file():
@@ -297,7 +341,11 @@ def main():
     p.add_argument("--salida", required=True, help="Carpeta donde se crea una carpeta de TIFF por libro")
     p.add_argument("--libro", action="append", default=[], help="Solo este libro (nombre del PDF sin .pdf); se repite")
     p.add_argument("--procesos", type=int, default=procesos_sugeridos())
-    p.add_argument("--compresion", choices=sorted(COMPRESIONES), default="lzw")
+    p.add_argument("--compresion", choices=sorted(COMPRESIONES), default="ninguna")
+    p.add_argument("--marca", default=PREDETERMINADAS["marca"], help="Marca del escáner")
+    p.add_argument("--modelo", default=PREDETERMINADAS["modelo"], help="Modelo si el PDF no lo dice")
+    p.add_argument("--software", default=PREDETERMINADAS["software"])
+    p.add_argument("--equipo", default=PREDETERMINADAS["equipo"], help="Equipo que escaneó (HostComputer)")
     p.add_argument("--dpi", type=int, default=300)
     p.add_argument("--rehacer", action="store_true", help="Vuelve a convertir libros que ya tienen carpeta")
     a = p.parse_args()
@@ -326,7 +374,8 @@ def main():
         try:
             for n, ruta in enumerate(pdfs, 1):
                 print(f"[{ruta.stem}] Libro {n} de {len(pdfs)}", flush=True)
-                if not convertir_libro(ruta, salida, pool, a.dpi, a.compresion, a.rehacer):
+                if not convertir_libro(ruta, salida, pool, a.dpi, a.compresion, a.rehacer,
+                                       {k: getattr(a, k) for k in ETIQUETAS}):
                     fallos += 1
         except KeyboardInterrupt:
             print("Detenido. Lo convertido queda en <libro>.en_proceso y se retoma la próxima vez.", flush=True)

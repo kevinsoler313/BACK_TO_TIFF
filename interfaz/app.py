@@ -17,7 +17,7 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QObject, QProcess, QSettings, Qt, Signal
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (QAbstractScrollArea, QAbstractSpinBox, QApplication, QCheckBox, QComboBox,
-                               QFileDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
+                               QFileDialog, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QSlider, QSpinBox, QTabBar,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -30,8 +30,6 @@ VERSION = ACT.version_local()
 TITULO = f"PDF a TIFF {VERSION}"
 ICONO = RAIZ / "interfaz" / "icono.png"
 LOGO = RAIZ / "interfaz" / "logo_technomart.jpg"
-COMPRESIONES = [("LZW (sin pérdida, recomendada)", "lzw"), ("Deflate (sin pérdida)", "deflate"),
-                ("Sin compresión", "ninguna")]
 
 ESTILO = """
 QWidget { font-size: 13px; }
@@ -143,20 +141,32 @@ class Ventana(QWidget):
         self.procesos.valueChanged.connect(lambda v: self.ajustes.setValue("procesos", v))
         op.addWidget(self.procesos)
         op.addSpacing(20)
-        op.addWidget(QLabel("Compresión del TIFF"))
-        self.compresion = QComboBox()
-        for texto, valor in COMPRESIONES:
-            self.compresion.addItem(texto, valor)
-        i = self.compresion.findData(self.ajustes.value("compresion", "lzw"))
-        self.compresion.setCurrentIndex(max(0, i))
-        self.compresion.currentIndexChanged.connect(
-            lambda _: self.ajustes.setValue("compresion", self.compresion.currentData()))
-        op.addWidget(self.compresion)
-        op.addSpacing(20)
         self.rehacer = QCheckBox("Rehacer los ya convertidos")
         op.addWidget(self.rehacer)
         op.addStretch()
         raiz.addLayout(op)
+
+        raiz.addWidget(QLabel("PROPIEDADES DEL TIFF", objectName="seccion"))
+        raiz.addWidget(QLabel("Sin compresión, 64 filas por tira. El modelo del escáner se toma del PDF "
+                              "(Creador); el de aquí solo se usa si el PDF no lo dice.", objectName="sub"))
+        rejilla = QGridLayout()
+        self.propiedades = {}
+        for n, (clave, etiqueta) in enumerate((("marca", "Marca"), ("modelo", "Modelo (si el PDF no lo dice)"),
+                                               ("software", "Software"), ("equipo", "Equipo"))):
+            campo = QLineEdit(self.ajustes.value(f"prop_{clave}", PT.PREDETERMINADAS[clave]))
+            campo.editingFinished.connect(lambda c=clave, w=campo: self.ajustes.setValue(f"prop_{c}", w.text().strip()))
+            rejilla.addWidget(QLabel(etiqueta), n // 2, (n % 2) * 2)
+            rejilla.addWidget(campo, n // 2, (n % 2) * 2 + 1)
+            self.propiedades[clave] = campo
+        rejilla.setColumnStretch(1, 1)
+        rejilla.setColumnStretch(3, 1)
+        raiz.addLayout(rejilla)
+        b = QPushButton("Restablecer predeterminadas")
+        b.clicked.connect(self._propiedades_predeterminadas)
+        fila_b = QHBoxLayout()
+        fila_b.addWidget(b)
+        fila_b.addStretch()
+        raiz.addLayout(fila_b)
 
         acciones = QHBoxLayout()
         self.btn_iniciar = QPushButton("Convertir", objectName="primario")
@@ -208,6 +218,11 @@ class Ventana(QWidget):
         fila.addWidget(abrir)
         raiz.addLayout(fila)
         return campo
+
+    def _propiedades_predeterminadas(self):
+        for clave, campo in self.propiedades.items():
+            campo.setText(PT.PREDETERMINADAS[clave])
+            self.ajustes.setValue(f"prop_{clave}", PT.PREDETERMINADAS[clave])
 
     # ── Carpetas y lista ────────────────────────────────────────────────────
     def _elegir(self, clave, campo):
@@ -335,7 +350,9 @@ class Ventana(QWidget):
                     "borrarán y se volverán a crear. ¿Seguir?") != QMessageBox.Yes:
                 return
         args = [str(RAIZ / "pdf_a_tiff.py"), "--entrada", entrada, "--salida", salida,
-                "--procesos", str(self.procesos.value()), "--compresion", self.compresion.currentData()]
+                "--procesos", str(self.procesos.value()), "--compresion", "ninguna"]
+        for clave, campo in self.propiedades.items():
+            args += [f"--{clave}", campo.text().strip()]
         for libro in libros:
             args += ["--libro", libro]
         if self.rehacer.isChecked():
@@ -356,8 +373,8 @@ class Ventana(QWidget):
     def _bloquear(self, corriendo):
         self.btn_iniciar.setEnabled(not corriendo)
         self.btn_detener.setEnabled(corriendo)
-        for w in (self.campo_pdf, self.campo_tiff, self.procesos, self.compresion, self.rehacer, self.tabla,
-                  self.btn_instalar_act):
+        for w in (self.campo_pdf, self.campo_tiff, self.procesos, self.rehacer, self.tabla,
+                  self.btn_instalar_act, *self.propiedades.values()):
             w.setEnabled(not corriendo)
 
     def _leer(self):
